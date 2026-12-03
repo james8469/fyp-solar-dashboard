@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Solar 7-Day Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: lab instrument readout, calm and exact
+   IDEA: a solar test-bench logbook: live gauges on top, the 7-day record below
+   PICTURE: the solar power curve across the days, sun-amber over oxford blue
+   COLOUR and TYPE: oxford blue band, white panels, amber for solar, blue for battery, magenta for the result; Red Hat
+   LAYOUT: band with live figures, charts, daily table, calculations, settings */
+:root{color-scheme:light dark;
+--bg:light-dark(#f3f5fa,#070f26);--panel:light-dark(#ffffff,#0f1c3d);--ink:light-dark(#0b1f4b,#e8edf8);
+--mute:light-dark(#5a6785,#9aa7c7);--line:light-dark(#dfe4ef,#22315a);--band:#0b1f4b;--sun:#f29d0b;--bat:#2f7de1;--hot:#e0115f;--ok:#1f9d55}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.1;margin:0}
+h1{font-size:clamp(28px,4vw,42px);text-wrap:balance}h2{font-size:22px;margin-bottom:12px}
+.band{padding:clamp(22px,3.5vw,48px) max(5vw,16px)}
+.top{background:var(--band);color:#fff}
+.top .sub{color:#b8c4e6;margin:6px 0 0}
+.status{display:inline-flex;align-items:center;gap:8px;font-weight:600;margin-top:14px;padding:6px 12px;border-radius:99px;background:#ffffff1a}
+.dot{width:10px;height:10px;border-radius:50%;background:#999}
+.live .dot{background:#38d26b;box-shadow:0 0 0 4px #38d26b33}.off .dot{background:var(--hot)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:22px}
+.k{background:#ffffff12;border-radius:12px;padding:14px}
+.k .l{font-size:13px;color:#b8c4e6}.k .v{font-family:"Red Hat Display";font-size:clamp(24px,3vw,32px);font-weight:700;white-space:nowrap}
+.k .v small{font-size:15px;font-weight:500;color:#b8c4e6;margin-left:3px}
+.k.sun .v{color:#ffc34d}.k.res .v{color:#ff6fa3}
+.wrap{max-width:1240px;margin:0 auto}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.full{grid-column:1/-1}
+.fig{position:relative;height:300px}
+.note{color:var(--mute);font-size:14px;margin:8px 0 0}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}th{font-size:13px;color:var(--mute);font-weight:600}
+.scroll{overflow-x:auto}
+.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.c{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.c .l{font-size:13px;color:var(--mute)}.c .v{font-family:"Red Hat Display";font-size:24px;font-weight:700}
+.c .f{font-size:13px;color:var(--mute)}
+.c.res .v{color:var(--hot)}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 16px}
+label{font-size:14px;font-weight:600;display:grid;gap:4px}
+input{font:16px "Red Hat Text";padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px}
+input:focus,button:focus-visible{outline:3px solid var(--sun);outline-offset:1px}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+button{font:600 15px "Red Hat Text";min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.pri{background:var(--band);color:#fff;border-color:var(--band)}
+:root[data-theme=dark] button.pri{background:var(--sun);color:#0b1f4b;border-color:var(--sun)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) button.pri{background:var(--sun);color:#0b1f4b;border-color:var(--sun)}}
+.msg{margin-top:10px;font-size:14px;color:var(--mute)}
+.demo{background:var(--hot);color:#fff;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;margin-left:8px;display:none}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}.fig{height:240px}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1>Solar charging, 7-day test <span class="demo" id="demoTag">DEMO DATA</span></h1>
+  <p class="sub">UNO R3 + ESP-01S logger · INA219 on the solar line · voltage sensor on the 12V 7.2Ah battery · W88-A PWM controller</p>
+  <div class="status" id="status"><span class="dot"></span><span id="statusTxt">Not connected: enter your ThingSpeak channel below</span></div>
+  <div class="kpis">
+    <div class="k sun"><div class="l">Solar power now</div><div class="v" id="kW">–</div></div>
+    <div class="k"><div class="l">Solar current</div><div class="v" id="kA">–</div></div>
+    <div class="k"><div class="l">Battery voltage</div><div class="v" id="kB">–</div></div>
+    <div class="k res"><div class="l">Solar energy today</div><div class="v" id="kE">–</div></div>
+    <div class="k"><div class="l">Total since start</div><div class="v" id="kT">–</div></div>
+    <div class="k"><div class="l">Logger uptime · WiFi</div><div class="v" id="kU">–</div></div>
+  </div>
+</div></header>
+
+<main class="band"><div class="wrap grid">
+  <section class="card full">
+    <h2>Solar power over the test</h2>
+    <div class="fig"><canvas id="cPow"></canvas></div>
+    <p class="note">Watts from the INA219. Each hump is one day of sun; flat zero is night.</p>
+  </section>
+  <section class="card">
+    <h2>Battery voltage</h2>
+    <div class="fig"><canvas id="cBat"></canvas></div>
+    <p class="note">Rises while charging, falls overnight. 12.7 V ≈ full, 12.2 V ≈ half, 11.8 V = fan cut-off.</p>
+  </section>
+  <section class="card">
+    <h2>Solar energy per day</h2>
+    <div class="fig"><canvas id="cDay"></canvas></div>
+    <p class="note">Calculated here from the power readings, so it survives logger restarts.</p>
+  </section>
+
+  <section class="card full">
+    <h2>Daily record</h2>
+    <div class="scroll"><table id="tbl"><thead><tr>
+      <th>Day</th><th>Date</th><th>Energy (Wh)</th><th>Peak (W)</th><th>Peak time</th><th>Sun hours</th><th>Battery min–max (V)</th><th>Data complete</th>
+    </tr></thead><tbody><tr><td colspan="8">No data yet</td></tr></tbody></table></div>
+    <p class="note">Sun hours = energy ÷ panel rating. Data complete = readings received ÷ 1440 (one per minute).</p>
+  </section>
+
+  <section class="card full">
+    <h2>Report calculations</h2>
+    <div class="calc" id="calc"></div>
+  </section>
+
+  <section class="card full">
+    <h2>Settings</h2>
+    <form id="set">
+      <label>ThingSpeak channel ID<input id="ch" inputmode="numeric" placeholder="e.g. 2712345"></label>
+      <label>Read API key (blank if public)<input id="key" placeholder="16 characters"></label>
+      <label>Panel rating (W)<input id="pw" type="number" step="any" value="20"></label>
+      <label>Load current (A, by multimeter)<input id="la" type="number" step="any" value="0.08"></label>
+      <label>Battery capacity (Ah)<input id="ah" type="number" step="any" value="7.2"></label>
+      <label>Reference sun hours (Malaysia)<input id="psh" type="number" step="any" value="4.5"></label>
+      <label>Days to show<input id="days" type="number" min="1" max="14" value="7"></label>
+    </form>
+    <div class="btns">
+      <button class="pri" id="go" type="button">Connect and load</button>
+      <button id="csv" type="button">Download CSV (raw + daily)</button>
+      <button id="demo" type="button">Show demo data</button>
+    </div>
+    <p class="msg" id="msg">Settings are remembered in this browser.</p>
+  </section>
+</div></main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const F = ['ch','key','pw','la','ah','psh','days'];
+let rows = [], charts = {}, timer = null, demo = false;
+
+// ---------- settings ----------
+try { const s = JSON.parse(localStorage.getItem('solarDash') || '{}'); F.forEach(f => { if (s[f] != null) $(f).value = s[f]; }); } catch (e) {}
+const qs = new URLSearchParams(location.search);
+if (qs.get('ch')) $('ch').value = qs.get('ch');
+if (qs.get('key')) $('key').value = qs.get('key');
+const save = () => { try { const s = {}; F.forEach(f => s[f] = $(f).value); localStorage.setItem('solarDash', JSON.stringify(s)); } catch (e) {} };
+const num = (id, d) => { const v = parseFloat($(id).value); return isFinite(v) && v > 0 ? v : d; };
+
+// ---------- helpers ----------
+const pad = n => String(n).padStart(2, '0');
+const dayKey = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const hm = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
+const utc = d => d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':00';
+const fx = (v, n) => v == null || !isFinite(v) ? '–' : v.toFixed(n);
+const setV = (id, v, unit) => { const e = $(id); e.textContent = v; if (unit) { const s = document.createElement('small'); s.textContent = unit; e.appendChild(s); } };
+const soc = v => v >= 12.7 ? 100 : v <= 11.8 ? 0 : Math.round(v >= 12.2 ? 50 + (v - 12.2) / 0.5 * 50 : (v - 11.8) / 0.4 * 50);
+
+function parseFeed(f) {
+  const n = k => { const v = parseFloat(f[k]); return isFinite(v) ? v : null; };
+  return { id: f.entry_id, t: new Date(f.created_at), mA: n('field1'), W: n('field2'), V: n('field3'), bat: n('field4'),
+           eT: n('field5'), eTot: n('field6'), up: n('field7'), rssi: n('field8') };
+}
+
+// ---------- ThingSpeak ----------
+async function tsGet(params) {
+  const ch = $('ch').value.trim(), key = $('key').value.trim();
+  let u = 'https://api.thingspeak.com/channels/' + encodeURIComponent(ch) + '/feeds.json?' + params;
+  if (key) u += '&api_key=' + encodeURIComponent(key);
+  const r = await fetch(u);
+  if (!r.ok) throw new Error('ThingSpeak answered ' + r.status + (r.status === 404 || r.status === 400 ? ' (check channel ID / read key)' : ''));
+  const j = await r.json();
+  if (j === -1 || !j.feeds) throw new Error('Channel not found or private: check the read key');
+  return j.feeds.map(parseFeed);
+}
+
+async function loadAll() {
+  if (!$('ch').value.trim()) { $('msg').textContent = 'Enter the channel ID first.'; return; }
+  save(); demo = false; $('demoTag').style.display = 'none';
+  const days = Math.min(14, Math.round(num('days', 7)));
+  $('msg').textContent = 'Loading ' + days + ' days from ThingSpeak…';
+  try {
+    const now = new Date(), jobs = [];
+    for (let i = days; i >= 0; i--) {
+      const s = new Date(now - (i + 1) * 864e5), e = new Date(now - i * 864e5);
+      jobs.push(tsGet('results=8000&start=' + encodeURIComponent(utc(s)) + '&end=' + encodeURIComponent(utc(e))));
+    }
+    merge((await Promise.all(jobs)).flat(), true);
+    $('msg').textContent = 'Loaded ' + rows.length + ' readings. Refreshing every 30 s.';
+    clearInterval(timer); timer = setInterval(refresh, 30000);
+  } catch (err) { $('msg').textContent = 'Could not load: ' + err.message; setStatus(); }
+}
+
+async function refresh() {
+  if (demo) return;
+  try { merge(await tsGet('results=20'), false); } catch (err) { $('msg').textContent = 'Refresh failed: ' + err.message; }
+}
+
+function merge(list, replace) {
+  const m = new Map(replace ? [] : rows.map(r => [r.id, r]));
+  list.forEach(r => m.set(r.id, r));
+  rows = [...m.values()].sort((a, b) => a.t - b.t);
+  render();
+}
+
+// ---------- analysis ----------
+function daily() {
+  const by = new Map();
+  rows.forEach(r => { const k = dayKey(r.t); if (!by.has(k)) by.set(k, []); by.get(k).push(r); });
+  const out = [];
+  by.forEach((list, k) => {
+    let e = 0, pk = 0, pkT = null, bmin = Infinity, bmax = -Infinity;
+    list.forEach((r, i) => {
+      if (r.W != null && r.W > pk) { pk = r.W; pkT = r.t; }
+      if (r.bat != null) { bmin = Math.min(bmin, r.bat); bmax = Math.max(bmax, r.bat); }
+      const p = list[i - 1];
+      if (p && p.W != null && r.W != null) {
+        const h = (r.t - p.t) / 36e5;
+        if (h > 0 && h <= 10 / 60) e += (p.W + r.W) / 2 * h;       // skip gaps over 10 min
+      }
+    });
+    out.push({ k, n: list.length, e, pk, pkT, bmin, bmax });
+  });
+  return out;
+}
+
+// ---------- render ----------
+function setStatus() {
+  const s = $('status'), last = rows[rows.length - 1];
+  s.className = 'status';
+  if (!last) { $('statusTxt').textContent = 'Not connected: enter your ThingSpeak channel below'; return; }
+  const age = (Date.now() - last.t) / 6e4;
+  if (demo) { $('statusTxt').textContent = 'Demo data (not from your logger)'; return; }
+  s.classList.add(age < 3 ? 'live' : 'off');
+  $('statusTxt').textContent = (age < 3 ? 'Live · last reading ' : 'Logger silent · last reading ') + last.t.toLocaleString();
+}
+
+function thin(list, max) {
+  if (list.length <= max) return list;
+  const step = list.length / max, out = [];
+  for (let i = 0; i < max; i++) out.push(list[Math.floor(i * step)]);
+  return out;
+}
+
+// ---------- small canvas charts (no library, works offline) ----------
+function draw(id, spec) {
+  charts[id] = spec;
+  const cv = $(id), box = cv.parentElement, dpr = window.devicePixelRatio || 1;
+  const W = box.clientWidth, H = box.clientHeight;
+  if (!W || !H) return;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const probe = c => { const s = document.createElement('span'); s.style.color = 'var(' + c + ')'; document.body.appendChild(s); const v = getComputedStyle(s).color; s.remove(); return v; };
+  const mute = probe('--mute'), line = probe('--line');
+  g.font = '12px "Red Hat Text", sans-serif';
+  const small = W < 520, L = 52, R = 10, T = 10, B = small ? 22 : 26;
+  const vals = spec.bars ? spec.vals : spec.pts.map(p => p.y);
+  if (!vals.length) { g.fillStyle = mute; g.fillText('No data yet', L, H / 2); return; }
+  let y0 = spec.zero ? 0 : Math.min(...vals), y1 = Math.max(...vals);
+  if (y1 - y0 < 1e-6) { y1 += 1; if (!spec.zero) y0 -= 1; }
+  const padY = (y1 - y0) * 0.08; if (!spec.zero) y0 -= padY; y1 += padY;
+  const sy = v => T + (H - T - B) * (1 - (v - y0) / (y1 - y0));
+  // y grid
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (let i = 0; i <= 4; i++) {
+    const v = y0 + (y1 - y0) * i / 4, y = sy(v);
+    g.strokeStyle = line; g.lineWidth = 1; g.beginPath(); g.moveTo(L, y); g.lineTo(W - R, y); g.stroke();
+    g.fillStyle = mute; g.fillText(v.toFixed(y1 - y0 < 5 ? 1 : 0) + ' ' + spec.unit, L - 6, y);
+  }
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  if (spec.bars) {
+    const n = vals.length, bw = (W - L - R) / n;
+    vals.forEach((v, i) => {
+      const x = L + i * bw + bw * 0.18, w = bw * 0.64, y = sy(v);
+      g.fillStyle = spec.color; g.fillRect(x, y, w, sy(0) - y);
+      g.fillStyle = mute; g.fillText(spec.labels[i], x + w / 2, H - B + 6);
+      if (!small || n < 8) { g.textBaseline = 'bottom'; g.fillText(v.toFixed(0), x + w / 2, y - 2); g.textBaseline = 'top'; }
+    });
+    return;
+  }
+  const x0 = spec.pts[0].x, x1 = Math.max(spec.pts[spec.pts.length - 1].x, x0 + 1);
+  const sx = v => L + (W - L - R) * (v - x0) / (x1 - x0);
+  // x ticks at midnight (or every few hours for short spans)
+  const span = x1 - x0, stepH = span > 2 * 864e5 ? 24 : span > 864e5 ? 6 : span > 6 * 36e5 ? 2 : 1;
+  const t = new Date(x0); t.setMinutes(0, 0, 0); t.setHours(Math.ceil(t.getHours() / stepH) * stepH);
+  let last = -1e9;
+  for (; +t <= x1; t.setHours(t.getHours() + stepH)) {
+    const x = sx(+t); if (x < L || x - last < (small ? 48 : 64)) continue; last = x;
+    g.strokeStyle = line; g.beginPath(); g.moveTo(x, T); g.lineTo(x, H - B); g.stroke();
+    g.fillStyle = mute; g.fillText(stepH === 24 ? t.getDate() + '/' + (t.getMonth() + 1) : hm(t), x, H - B + 6);
+  }
+  g.beginPath();
+  spec.pts.forEach((p, i) => { const x = sx(p.x), y = sy(p.y); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+  g.strokeStyle = spec.color; g.lineWidth = 1.6; g.stroke();
+  if (spec.fill) { g.lineTo(sx(spec.pts[spec.pts.length - 1].x), sy(y0)); g.lineTo(sx(x0), sy(y0)); g.closePath(); g.fillStyle = spec.color + '33'; g.fill(); }
+}
+const ro = new ResizeObserver(() => Object.keys(charts).forEach(id => draw(id, charts[id])));
+['cPow', 'cBat', 'cDay'].forEach(id => ro.observe($(id).parentElement));
+
+function render() {
+  setStatus();
+  const last = rows[rows.length - 1];
+  const d = daily(), today = d.find(x => x.k === dayKey(new Date()));
+  if (last) {
+    setV('kW', fx(last.W, 2), 'W'); setV('kA', fx(last.mA, 0), 'mA');
+    setV('kB', fx(last.bat, 2), 'V · ' + (last.bat != null ? soc(last.bat) + '%' : '–'));
+    setV('kE', fx(today ? today.e : 0, 1), 'Wh');
+    setV('kT', fx(d.reduce((a, x) => a + x.e, 0), 1), 'Wh');
+    const up = last.up; setV('kU', up == null ? '–' : up >= 1440 ? (up / 1440).toFixed(1) + ' d' : up >= 60 ? (up / 60).toFixed(1) + ' h' : up + ' min', last.rssi != null ? last.rssi + ' dBm' : '');
+  }
+
+  const pts = thin(rows, 1500);
+  draw('cPow', { pts: pts.filter(r => r.W != null).map(r => ({ x: +r.t, y: r.W })), color: '#f29d0b', unit: 'W', zero: true, fill: true });
+  draw('cBat', { pts: pts.filter(r => r.bat != null).map(r => ({ x: +r.t, y: r.bat })), color: '#2f7de1', unit: 'V' });
+  draw('cDay', { bars: true, labels: d.map(x => x.k.slice(5).split('-').reverse().join('/')), vals: d.map(x => x.e), color: '#f29d0b', unit: 'Wh', zero: true });
+
+  const pw = num('pw', 20);
+  const tb = $('tbl').tBodies[0];
+  tb.innerHTML = '';
+  if (!d.length) { tb.innerHTML = '<tr><td colspan="8">No data yet</td></tr>'; }
+  d.forEach((x, i) => {
+    const tr = document.createElement('tr');
+    [i + 1, x.k.split('-').reverse().join('/'), fx(x.e, 1), fx(x.pk, 2), x.pkT ? hm(x.pkT) : '–', fx(x.e / pw, 2),
+     isFinite(x.bmin) ? x.bmin.toFixed(2) + ' – ' + x.bmax.toFixed(2) : '–', Math.min(100, Math.round(x.n / 14.4)) + '%']
+      .forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+    tb.appendChild(tr);
+  });
+
+  // report calculations (full days only: skip today if the test is still running)
+  const full = d.filter(x => x.k !== dayKey(new Date()) || d.length === 1);
+  const avgE = full.length ? full.reduce((a, x) => a + x.e, 0) / full.length : 0;
+  const psh = avgE / pw, pr = avgE / (pw * num('psh', 4.5));
+  const loadWh = 12 * num('la', 0.08) * 24, bal = avgE - loadWh;
+  const usable = 12 * num('ah', 7.2) * 0.5, aut = usable / loadWh;
+  const need = loadWh / (num('psh', 4.5) * 0.7);
+  const C = [
+    ['Average solar energy per day', fx(avgE, 1) + ' Wh', 'Σ(P × Δt) per day, averaged over ' + full.length + ' day(s)', true],
+    ['Peak power recorded', fx(Math.max(0, ...d.map(x => x.pk)), 2) + ' W', 'Highest INA219 reading in the test'],
+    ['Measured peak sun hours', fx(psh, 2) + ' h', 'PSH = average energy ÷ panel rating (' + pw + ' W)'],
+    ['Performance ratio', fx(pr * 100, 0) + ' %', 'PR = energy ÷ (rating × ' + num('psh', 4.5) + ' h reference)'],
+    ['Load energy per day', fx(loadWh, 1) + ' Wh', '12 V × ' + num('la', 0.08) + ' A × 24 h (Arduino + ESP-01S)'],
+    ['Energy balance', (bal >= 0 ? '+' : '') + fx(bal, 1) + ' Wh/day', bal >= 0 ? 'Solar covers the load: self-sustaining' : 'Load exceeds solar: battery drains', true],
+    ['Battery autonomy (no sun)', fx(aut, 1) + ' days', '12 V × ' + num('ah', 7.2) + ' Ah × 50% DoD = ' + fx(usable, 1) + ' Wh ÷ load'],
+    ['Minimum panel for this load', fx(need, 1) + ' W', 'Load ÷ (reference sun hours × 0.7 PR)']
+  ];
+  $('calc').innerHTML = '';
+  C.forEach(([l, v, f, res]) => {
+    const c = document.createElement('div'); c.className = 'c' + (res ? ' res' : '');
+    [['l', l], ['v', v], ['f', f]].forEach(([cls, t]) => { const e = document.createElement('div'); e.className = cls; e.textContent = t; c.appendChild(e); });
+    $('calc').appendChild(c);
+  });
+}
+
+// ---------- CSV ----------
+function csv() {
+  if (!rows.length) { $('msg').textContent = 'Nothing to export yet.'; return; }
+  const L = ['timestamp,solar_mA,solar_W,line_V,battery_V,energy_today_Wh_device,energy_total_Wh_device,uptime_min,rssi_dBm'];
+  rows.forEach(r => L.push([dayKey(r.t) + ' ' + r.t.toTimeString().slice(0, 8), r.mA, r.W, r.V, r.bat, r.eT, r.eTot, r.up, r.rssi].map(v => v == null ? '' : v).join(',')));
+  L.push('', 'day,date,energy_Wh,peak_W,peak_time,sun_hours,battery_min_V,battery_max_V,readings');
+  const pw = num('pw', 20);
+  daily().forEach((x, i) => L.push([i + 1, x.k, x.e.toFixed(2), x.pk.toFixed(2), x.pkT ? hm(x.pkT) : '', (x.e / pw).toFixed(2), x.bmin.toFixed(2), x.bmax.toFixed(2), x.n].join(',')));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([L.join('\n')], { type: 'text/csv' }));
+  a.download = 'solar_7day_' + dayKey(new Date()) + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+// ---------- demo ----------
+function makeDemo() {
+  demo = true; clearInterval(timer); $('demoTag').style.display = 'inline-block';
+  const out = [], start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - 6);
+  const cloud = [1, .55, .9, .35, 1, .8, .95];
+  let bat = 12.55, tot = 0, et = 0, id = 1;
+  for (let m = 0; m < 7 * 1440; m++) {
+    const t = new Date(+start + m * 6e4); if (t > new Date()) break;
+    const h = t.getHours() + t.getMinutes() / 60, day = Math.floor(m / 1440);
+    if (m % 1440 === 0) et = 0;
+    const sun = h > 7.2 && h < 19 ? Math.sin(Math.PI * (h - 7.2) / 11.8) : 0;
+    const W = Math.max(0, 18 * sun ** 1.3 * cloud[day] * (0.85 + 0.15 * Math.sin(m / 7)));
+    bat = Math.min(13.6, Math.max(11.9, bat + (W > 1.2 ? 0.0009 * W / 10 : -0.00012)));
+    et += W / 60; tot += W / 60;
+    out.push({ id: id++, t, mA: W / bat * 1000, W, V: bat, bat: bat + (W > 1 ? 0.25 : 0), eT: et, eTot: tot, up: m, rssi: -54 - Math.round(Math.random() * 4) });
+  }
+  rows = out; render();
+  $('msg').textContent = 'Showing made-up demo data. Press "Connect and load" for your real logger.';
+}
+
+$('go').addEventListener('click', loadAll);
+$('csv').addEventListener('click', csv);
+$('demo').addEventListener('click', makeDemo);
+F.slice(2).forEach(f => $(f).addEventListener('change', () => { save(); render(); }));
+setInterval(setStatus, 30000);
+if ($('ch').value.trim()) loadAll();
+}
+</script>
+</body>
+</html>
