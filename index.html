@@ -346,8 +346,8 @@ function render() {
 // ---------- CSV ----------
 function csv() {
   if (!rows.length) { $('msg').textContent = 'Nothing to export yet.'; return; }
-  const L = ['timestamp,solar_mA,solar_W,line_V,battery_V,energy_today_Wh_device,energy_total_Wh_device,uptime_min,rssi_dBm'];
-  rows.forEach(r => L.push([dayKey(r.t) + ' ' + r.t.toTimeString().slice(0, 8), r.mA, r.W, r.V, r.bat, r.eT, r.eTot, r.up, r.rssi].map(v => v == null ? '' : v).join(',')));
+  const L = ['date,time,solar_mA,solar_W,line_V,battery_V,energy_today_Wh_device,energy_total_Wh_device,uptime_min,rssi_dBm'];
+  rows.forEach(r => L.push([dayKey(r.t), r.t.toTimeString().slice(0, 8), r.mA, r.W, r.V, r.bat, r.eT, r.eTot, r.up, r.rssi].map(v => v == null ? '' : v).join(',')));
   L.push('', 'day,date,energy_Wh,peak_W,peak_time,sun_hours,battery_min_V,battery_max_V,readings');
   const pw = num('pw', 20);
   daily().forEach((x, i) => L.push([i + 1, x.k, x.e.toFixed(2), x.pk.toFixed(2), x.pkT ? hm(x.pkT) : '', (x.e / pw).toFixed(2), x.bmin.toFixed(2), x.bmax.toFixed(2), x.n].join(',')));
