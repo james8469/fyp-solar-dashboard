@@ -150,7 +150,10 @@ const soc = v => v >= 12.7 ? 100 : v <= 11.8 ? 0 : Math.round(v >= 12.2 ? 50 + (
 
 function parseFeed(f) {
   const n = k => { const v = parseFloat(f[k]); return isFinite(v) ? v : null; };
-  return { id: f.entry_id, t: new Date(f.created_at), mA: n('field1'), W: n('field2'), V: n('field3'), bat: n('field4'),
+  const mA = n('field1'), V = n('field3');
+  // power is calculated here: P = I x V  (falls back to the logger's own value if a field is missing)
+  const W = mA != null && V != null ? mA * V / 1000 : n('field2');
+  return { id: f.entry_id, t: new Date(f.created_at), mA, W, V, bat: n('field4'),
            eT: n('field5'), eTot: n('field6'), up: n('field7'), rssi: n('field8') };
 }
 
